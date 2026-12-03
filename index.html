@@ -16,7 +16,7 @@
   <meta property="og:image:width" content="1024" />
   <meta property="og:image:height" content="1024" />
 
-  <!-- Tipografías Google Fonts corregidas -->
+  <!-- Tipografías Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -49,6 +49,45 @@
       color: var(--text);
       padding: 18px;
       overflow-x: hidden;
+    }
+
+    /* Botón flotante de música */
+    .music-toggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 40;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(201, 154, 62, 0.7);
+      background: rgba(255, 250, 244, 0.92);
+      color: var(--gold-dark);
+      font-size: 1.2rem;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(107, 29, 47, 0.18);
+      backdrop-filter: blur(6px);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .music-toggle.show {
+      display: flex;
+    }
+
+    .music-toggle:active {
+      transform: scale(0.92);
+    }
+
+    .music-toggle.playing {
+      animation: musicGlow 2s infinite;
+    }
+
+    @keyframes musicGlow {
+      0%, 100% { box-shadow: 0 6px 18px rgba(201, 154, 62, 0.25); }
+      50% { box-shadow: 0 6px 24px rgba(201, 154, 62, 0.65); }
     }
 
     /* Pétalos y destellos flotantes */
@@ -392,7 +431,6 @@
       transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
     }
 
-    /* Efecto destello luminoso periódico */
     .btn::after {
       content: "";
       position: absolute;
@@ -472,6 +510,9 @@
   </style>
 </head>
 <body>
+
+  <!-- Botón de control de música -->
+  <button class="music-toggle" id="musicToggle" type="button" aria-label="Activar o pausar música" title="Música">🔊</button>
 
   <!-- Partículas doradas de fondo -->
   <div class="petals" id="petals"></div>
@@ -590,7 +631,127 @@
       container.appendChild(petal);
     }
 
-    // 2. Apertura interactiva del sobre
+    // 2. Sintetizador de caja de música (Cumpleaños Feliz suave)
+    let audioCtx = null;
+    let isPlaying = false;
+    let melodyTimers = [];
+    const musicToggle = document.getElementById('musicToggle');
+
+    // Notas en Hz (F4 = 349.23, G4 = 392.00, A4 = 440.00, Bb4 = 466.16, C5 = 523.25, D5 = 587.33, F5 = 698.46)
+    const melody = [
+      // Cum-ple-a-ños fe-liz
+      { f: 349.23, d: 0.35, c: [174.61, 220.00, 261.63] },
+      { f: 349.23, d: 0.25 },
+      { f: 392.00, d: 0.55, c: [174.61, 220.00, 261.63] },
+      { f: 349.23, d: 0.55 },
+      { f: 466.16, d: 0.55, c: [196.00, 233.08, 293.66] },
+      { f: 440.00, d: 1.05, c: [174.61, 220.00, 261.63] },
+      // Cum-ple-a-ños fe-liz
+      { f: 349.23, d: 0.35 },
+      { f: 349.23, d: 0.25 },
+      { f: 392.00, d: 0.55, c: [130.81, 196.00, 261.63] },
+      { f: 349.23, d: 0.55 },
+      { f: 523.25, d: 0.55, c: [130.81, 196.00, 261.63] },
+      { f: 466.16, d: 1.05, c: [174.61, 220.00, 261.63] },
+      // Cum-ple-a-ños que-ri-da Zoi-ly
+      { f: 349.23, d: 0.35 },
+      { f: 349.23, d: 0.25 },
+      { f: 698.46, d: 0.55, c: [174.61, 220.00, 261.63] },
+      { f: 587.33, d: 0.55, c: [233.08, 293.66, 349.23] },
+      { f: 466.16, d: 0.55 },
+      { f: 440.00, d: 0.55 },
+      { f: 392.00, d: 1.05, c: [196.00, 233.08, 293.66] },
+      // Que los cum-plas fe-liz
+      { f: 622.25, d: 0.35 },
+      { f: 622.25, d: 0.25 },
+      { f: 587.33, d: 0.55, c: [233.08, 293.66, 349.23] },
+      { f: 466.16, d: 0.55, c: [174.61, 220.00, 261.63] },
+      { f: 523.25, d: 0.55, c: [130.81, 196.00, 261.63] },
+      { f: 466.16, d: 1.40, c: [174.61, 220.00, 261.63] }
+    ];
+
+    function playBellNote(freq, startTime, duration, volume = 0.14) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const harmonic = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const harmGain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(freq * 2, startTime);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.45);
+
+      harmGain.gain.setValueAtTime(0.0001, startTime);
+      harmGain.gain.exponentialRampToValueAtTime(volume * 0.22, startTime + 0.02);
+      harmGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.6);
+
+      osc.connect(gain);
+      harmonic.connect(harmGain);
+      gain.connect(audioCtx.destination);
+      harmGain.connect(audioCtx.destination);
+
+      osc.start(startTime);
+      harmonic.start(startTime);
+      osc.stop(startTime + duration + 0.5);
+      harmonic.stop(startTime + duration + 0.5);
+    }
+
+    function stopMusic() {
+      melodyTimers.forEach(t => clearTimeout(t));
+      melodyTimers = [];
+      isPlaying = false;
+      musicToggle.textContent = '🔇';
+      musicToggle.classList.remove('playing');
+    }
+
+    function startMusic() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      stopMusic();
+      isPlaying = true;
+      musicToggle.textContent = '🔊';
+      musicToggle.classList.add('playing');
+
+      let elapsed = 0.15;
+      melody.forEach(note => {
+        const noteTime = audioCtx.currentTime + elapsed;
+        playBellNote(note.f, noteTime, note.d, 0.16);
+        if (note.c) {
+          note.c.forEach(chordFreq => {
+            playBellNote(chordFreq, noteTime, note.d * 1.6, 0.045);
+          });
+        }
+        elapsed += note.d * 0.95;
+      });
+
+      // Repetir suavemente una segunda vez tras una pausa de 2 segundos
+      const loopTimer = setTimeout(() => {
+        if (isPlaying) startMusic();
+      }, (elapsed + 2.0) * 1000);
+      melodyTimers.push(loopTimer);
+    }
+
+    musicToggle.addEventListener('click', () => {
+      if (isPlaying) {
+        stopMusic();
+      } else {
+        startMusic();
+      }
+    });
+
+    // 3. Apertura interactiva del sobre
     const openBtn = document.getElementById('openBtn');
     const envelopeOverlay = document.getElementById('envelopeOverlay');
     const invitationCard = document.getElementById('invitationCard');
@@ -598,9 +759,11 @@
     openBtn.addEventListener('click', () => {
       envelopeOverlay.classList.add('hidden');
       invitationCard.classList.add('visible');
+      musicToggle.classList.add('show');
+      startMusic();
     });
 
-    // 3. Cuenta regresiva al 12 de diciembre de 2026 a las 16:00 (Hora Ecuador UTC-5)
+    // 4. Cuenta regresiva al 12 de diciembre de 2026 a las 16:00 (Hora Ecuador UTC-5)
     const targetDate = new Date('2026-12-12T16:00:00-05:00').getTime();
 
     function updateCountdown() {
